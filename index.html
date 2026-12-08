@@ -280,18 +280,29 @@ function visible(q){
     if(!t.toLowerCase().includes(query))return false;}
   return true;}
 const colorOf=q=>q.cat==="sf"?CHC[q.ch]:CATS[q.cat].color;
+const RE_ICO={"Carjacking":"🚗","Challenge":"🏆","Chase":"🚨","Crash site":"💥","Delivery":"📦","Encounter":"👀","Fight":"👊","Help":"🆘","Job":"💼","Night":"🌙","Police":"👮","Race":"🏁","Rescue":"🛟","Robbery":"💰","Swim":"🏊","Theft":"🎒"};
+function iconOf(q){if(q.cat==="sf")return"?";if(q.cat==="my")return"📍";if(q.cat==="ee")return/portal/.test(q.id)?"📡":"🥚";return RE_ICO[q.hint]||"❗";}
+function ensureIcons(){const need=new Set(["?","📍","🥚","📡","❗",...Object.values(RE_ICO)]);
+  for(const k of need){const name="ico-"+k;if(map.hasImage(name))continue;const S=64,cv=document.createElement("canvas");cv.width=cv.height=S;const g=cv.getContext("2d");
+    g.textAlign="center";g.textBaseline="middle";
+    if(k==="?"){g.font="900 50px Arial Black,Arial,sans-serif";g.lineWidth=7;g.strokeStyle="#5a0d2a";g.strokeText("?",S/2,S/2+3);g.fillStyle="#fff";g.fillText("?",S/2,S/2+3);}
+    else{g.font='52px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.fillText(k,S/2,S/2+3);}
+    map.addImage(name,g.getImageData(0,0,S,S),{pixelRatio:2});}}
 function geo(){return{type:"FeatureCollection",features:all().filter(visible).map(q=>({type:"Feature",
-  properties:{id:q.id,c:done[q.id]?"#6b6b78":colorOf(q),sf:q.cat==="sf"?1:0,unc:(!q.exact||q.srcs<2)?1:0,done:done[q.id]?1:0},
+  properties:{id:q.id,ic:"ico-"+iconOf(q),c:done[q.id]?"#6b6b78":colorOf(q),sf:q.cat==="sf"?1:0,unc:(!q.exact||q.srcs<2)?1:0,done:done[q.id]?1:0},
   geometry:{type:"Point",coordinates:posOf(q)}}))};}
-function radiusExpr(){return["interpolate",["linear"],["zoom"],
-  8,["case",["==",["get","sf"],1],6*opt.size,3.6*opt.size],11,["case",["==",["get","sf"],1],8*opt.size,5.5*opt.size],
-  14,["case",["==",["get","sf"],1],11*opt.size,8*opt.size],17,["case",["==",["get","sf"],1],13*opt.size,10*opt.size]];}
+const RAD=[[8,7,4],[11,9.5,7],[14,13,11],[17,15,13]];
+function radiusExpr(){return["interpolate",["linear"],["zoom"],...RAD.flatMap(([z,a,b])=>[z,["case",["==",["get","sf"],1],a*opt.size,b*opt.size]])];}
+function iconSizeExpr(){return["interpolate",["linear"],["zoom"],...RAD.flatMap(([z,a,b])=>[z,["case",["==",["get","sf"],1],a*opt.size*1.7/32,b*opt.size*1.8/32]])];}
 function addPinLayers(){
   if(map.getSource("pins"))return;
   map.addSource("pins",{type:"geojson",data:geo()});
   map.addLayer({id:"pins",type:"circle",source:"pins",paint:{"circle-color":["get","c"],"circle-radius":radiusExpr(),
     "circle-stroke-color":["case",["==",["get","unc"],1],"#ffb53d","#ffffff"],"circle-stroke-width":["interpolate",["linear"],["zoom"],8,1.2,13,2.2],
     "circle-opacity":["case",["==",["get","done"],1],.7,1]}});
+  ensureIcons();
+  map.addLayer({id:"pins-ico",type:"symbol",source:"pins",layout:{"icon-image":["get","ic"],"icon-size":iconSizeExpr(),"icon-allow-overlap":true,"icon-ignore-placement":true},
+    paint:{"icon-opacity":["interpolate",["linear"],["zoom"],8,["case",["==",["get","sf"],1],1,0],9.5,["case",["==",["get","done"],1],.55,1]]}});
   map.addLayer({id:"pins-sel",type:"circle",source:"pins",filter:["==",["get","id"],selId||""],paint:{"circle-color":"rgba(0,0,0,0)",
     "circle-radius":["interpolate",["linear"],["zoom"],8,11,14,17],"circle-stroke-color":"#ffb53d","circle-stroke-width":3}});
   renderPins();}
@@ -374,7 +385,7 @@ $("#optDone").onclick=()=>{opt.hideDone=!opt.hideDone;store(LS.opt,opt);renderLa
 $("#optLbl").onclick=()=>{opt.labels=!opt.labels;store(LS.opt,opt);renderLayers();queueLabels();};
 $("#optPlaces").onclick=()=>{opt.places=!opt.places;store(LS.opt,opt);renderLayers();queueLabels();};
 $("#optSpoil").onclick=()=>{opt.spoil=!opt.spoil;store(LS.opt,opt);renderLayers();renderList();queueLabels();toast(opt.spoil?"Spoilers ON: names & descriptions shown":"Spoilers OFF");};
-$("#size").oninput=e=>{opt.size=+e.target.value;store(LS.opt,opt);if(map&&map.getLayer("pins"))map.setPaintProperty("pins","circle-radius",radiusExpr());};
+$("#size").oninput=e=>{opt.size=+e.target.value;store(LS.opt,opt);if(map&&map.getLayer("pins")){map.setPaintProperty("pins","circle-radius",radiusExpr());map.setLayoutProperty("pins-ico","icon-size",iconSizeExpr());}};
 $("#styleDay").onclick=()=>setStyle("day");$("#styleNight").onclick=()=>setStyle("night");
 
 /* ===================== LIST ===================== */
